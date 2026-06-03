@@ -101,3 +101,18 @@ class ReportRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 
     scan: Mapped[Scan] = relationship(back_populates="reports")
+
+
+class AudienceReportRow(Base):
+    __tablename__ = "audience_reports"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    scan_id: Mapped[str] = mapped_column(ForeignKey("scans.id"))
+    audience: Mapped[str] = mapped_column(String(32))   # executive/actions/prioritized
+    title: Mapped[str] = mapped_column(String(128), default="")
+    markdown: Mapped[str] = mapped_column(Text, default="")
+    model: Mapped[str] = mapped_column(String(64), default="")
+    generated_offline: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    scan: Mapped[Scan] = relationship()

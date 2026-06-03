@@ -203,6 +203,28 @@ def get_report(scan_id: str) -> str:
         return row.markdown
 
 
+@app.get("/scans/{scan_id}/report/audiences", tags=["report"])
+def list_audience_views(scan_id: str) -> list[dict]:
+    with session_scope() as session:
+        if repo.get_scan(session, scan_id) is None:
+            raise HTTPException(404, "Scan nicht gefunden")
+        return [
+            {"audience": v.audience, "title": v.title, "model": v.model,
+             "offline": v.generated_offline}
+            for v in repo.get_audience_views(session, scan_id)
+        ]
+
+
+@app.get("/scans/{scan_id}/report/audience/{audience}", tags=["report"],
+         response_class=PlainTextResponse)
+def get_audience_view(scan_id: str, audience: str) -> str:
+    with session_scope() as session:
+        row = repo.get_audience_view(session, scan_id, audience)
+        if row is None:
+            raise HTTPException(404, "Keine Sicht für diese Zielgruppe vorhanden")
+        return row.markdown
+
+
 @app.get("/scans/{scan_id}/report.pdf", tags=["report"])
 def get_report_pdf(scan_id: str):
     with session_scope() as session:

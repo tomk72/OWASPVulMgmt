@@ -202,7 +202,26 @@ if status_val == "done":
                                mime="application/pdf")
         st.download_button("⬇️ Markdown herunterladen", data=rep.text,
                            file_name=f"report_{selected}.md", mime="text/markdown")
-        with st.expander("Report-Vorschau (Markdown)", expanded=True):
+        with st.expander("Vollständiger Report (Markdown)", expanded=False):
             st.markdown(rep.text)
+
+        # --- Zielgruppengerechte Sichten (lokaler LLM / Mistral) ---
+        st.markdown("### Zielgruppengerechte Aufbereitung")
+        audiences = api_get(f"/scans/{selected}/report/audiences").json()
+        if audiences:
+            models = {a["model"] for a in audiences}
+            st.caption("Erzeugt mit: " + ", ".join(sorted(models)))
+            tabs = st.tabs([a["title"] for a in audiences])
+            for tab, a in zip(tabs, audiences):
+                with tab:
+                    view = api_get(f"/scans/{selected}/report/audience/{a['audience']}")
+                    if view.status_code == 200:
+                        st.markdown(view.text)
+                        st.download_button(
+                            "⬇️ Markdown", data=view.text,
+                            file_name=f"{a['audience']}_{selected}.md",
+                            mime="text/markdown", key=f"dl_{a['audience']}")
+        else:
+            st.caption("Keine Zielgruppen-Sichten vorhanden.")
     else:
         st.caption("Noch kein Report generiert.")

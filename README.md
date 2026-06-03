@@ -34,6 +34,27 @@ werden im Report deutlich als synthetisch markiert. Default ist `real`.
 Ist kein `ANTHROPIC_API_KEY` gesetzt, erzeugt ein deterministischer
 **Offline-Renderer** denselben 11-Sektionen-Report (für Tests/Air-Gap).
 
+### Zielgruppengerechte Aufbereitung (lokales Mistral via Ollama)
+
+Zusätzlich zum ausführlichen Report bereitet ein **lokales LLM (Mistral via
+Ollama)** den Befund für drei Zielgruppen auf – die Findings bleiben dabei
+lokal:
+
+- **Executive Summary** – nicht-technisch, Risiko-Ampel, Top-Risiken, Empfehlung
+- **Handlungsempfehlungen** – konkrete, nach P0–P3 priorisierte Maßnahmen
+- **Priorisierte Schwachstellen** – technische Rangliste nach Risiko-Score
+
+Beide Wege grunden auf demselben Finding-JSON (keine erfundenen Inhalte, volle
+Traceability per Finding-ID). Ist Ollama nicht erreichbar, greift ein
+deterministischer Offline-Renderer. Modell laden:
+
+```bash
+docker compose exec ollama ollama pull mistral
+```
+
+Abruf: in der UI unter „Zielgruppengerechte Aufbereitung" (Tabs) oder per API
+`GET /scans/{id}/report/audiences` und `GET /scans/{id}/report/audience/{audience}`.
+
 ---
 
 ## Architektur
@@ -205,6 +226,8 @@ automatisch als `failed` markiert; laufende Scans lassen sich in der UI per
 | `POST /scans/{id}/report`       | Report generieren                      |
 | `GET  /scans/{id}/report`       | Report (Markdown)                      |
 | `GET  /scans/{id}/report.pdf`   | Report (PDF-Download)                  |
+| `GET  /scans/{id}/report/audiences`          | Zielgruppen-Sichten (Liste) |
+| `GET  /scans/{id}/report/audience/{audience}`| Sicht (executive/actions/prioritized) |
 
 Schneller Demo-Durchlauf ohne Engines:
 
