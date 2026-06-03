@@ -32,12 +32,29 @@ from app.security.authorization import AuthorizationGate
 log = get_logger(__name__)
 
 
-def _run_engines(target_url: str) -> tuple[list[RawResult], list[Asset], list[str]]:
+# Scan-Profile steuern die Tiefe (und damit die Laufzeit). 'baseline' ist
+# bewusst schnell (Spider + passive Checks, kein aktiver Scan, keine
+# Subdomain-Enumeration); 'full' nutzt aktiven Scan + subfinder.
+def _profile_config(profile: str) -> dict:
+    settings = get_settings()
+    if profile == "full":
+        return {
+            "active_scan": settings.enable_zap_active_scan,
+            "subfinder": settings.enable_subfinder,
+        }
+    # baseline (Default)
+    return {"active_scan": False, "subfinder": False}
+
+
+def _run_engines(
+    target_url: str, profile: str = "baseline"
+) -> tuple[list[RawResult], list[Asset], list[str]]:
     settings = get_settings()
     used: list[str] = []
+    cfg = _profile_config(profile)
 
     if settings.engine_mode == "demo":
-        log.info("engine_mode_demo", target=target_url)
+        log.info("engine_mode_demo", target=target_url, profile=profile)
         zap_res = demo.demo_zap_alerts(target_url)
         nuclei_res = demo.demo_nuclei_results(target_url)
         assets = [
@@ -47,7 +64,7 @@ def _run_engines(target_url: str) -> tuple[list[RawResult], list[Asset], list[st
 
     # Discovery
     try:
-        assets = discover_assets(target_url, enable_subfinder=settings.enable_subfinder)
+        assets = discover_assets(target_url, enable_subfinder=cfg["subfinder"])
     except Exception as exc:  # noqa: BLE001
         log.warning("discovery_failed", error=str(exc))
         assets = []
@@ -56,7 +73,7 @@ def _run_engines(target_url: str) -> tuple[list[RawResult], list[Asset], list[st
         base_url=settings.zap_base_url,
         api_key=settings.zap_api_key,
         timeout=settings.zap_timeout,
-        active_scan=settings.enable_zap_active_scan,
+        active_scan=cfg["active_scan"],
     ).run(target_url)
     if zap_res.ok or zap_res.error:
         used.append("zap" if zap_res.ok else f"zap(failed:{zap_res.error})")
@@ -90,6 +107,7 @@ def execute_scan(scan_id: str) -> None:
             log.error("scan_not_found", scan_id=scan_id)
             return
         target_url = scan.target_url
+        profile = scan.profile
         repo.set_status(session, scan_id, ScanStatus.RUNNING)
 
     # Re-Authorisierung: das Gate ist auch hier nicht umgehbar.
@@ -105,7 +123,7 @@ def execute_scan(scan_id: str) -> None:
         return
 
     try:
-        results, assets, used = _run_engines(target_url)
+        results, assets, used = _run_engines(target_url, profile)
         findings = normalize_raw(results)
 
         with session_scope() as session:
