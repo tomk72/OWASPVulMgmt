@@ -2,34 +2,37 @@
 # Authorization-Gate – Allowlist der erlaubten Scan-Ziele
 # =============================================================================
 # NUR hier gelistete Ziele dürfen gescannt werden. Diese Datei ist die einzige
-# Quelle der Wahrheit für die Autorisierung. Default ist Lab-only:
-# localhost + private IP-Ranges (RFC 1918) + Compose-interne Hostnamen.
+# Quelle der Wahrheit für die Autorisierung.
 #
 # WARNUNG: Trage hier ausschliesslich Ziele ein, fuer die du eine
-# ausdrueckliche, dokumentierte Scan-Autorisierung besitzt. Oeffentliche
-# Hosts werden zusaetzlich durch den DNS-Rebinding-Schutz blockiert, sofern
-# allow_public nicht explizit aktiviert ist.
+# ausdrueckliche, dokumentierte Scan-Autorisierung besitzt.
 # =============================================================================
 
-# Wenn true, werden nur Ziele erlaubt, deren (aufgeloeste) IPs in einem
-# privaten/loopback-Bereich liegen. Lab-Default: true (nicht umgehbar lockern,
-# ausser bewusst fuer einen autorisierten externen Test).
-private_only: true
+# Wenn true: Nur Ziele mit (aufgeloesten) IPs im privaten/loopback-Bereich.
+# Hier false, da unten autorisierte oeffentliche Ziele freigegeben sind.
+private_only: false
 
-# Wenn false (Default), werden oeffentliche IPs grundsaetzlich abgelehnt,
-# selbst wenn der Hostname unten gelistet ist (Schutz vor DNS-Rebinding).
-allow_public: false
+# allow_public=true: Explizit unter "hosts" gelistete Hostnamen gelten als
+# autorisierte Ziele und sind unabhaengig von der aufgeloesten IP erlaubt
+# (der Hostname-Eintrag IST die Freigabe). IP-Literale muessen weiterhin in
+# einem CIDR-Eintrag stehen. Im Lab-only-Modus (allow_public=false) gilt der
+# strikte DNS-Rebinding-Schutz: alle aufgeloesten IPs muessen erlaubt sein.
+allow_public: true
 
-# Exakt erlaubte Hostnamen (case-insensitive). Compose-Service-Namen sind
-# hier eingetragen, damit Scans innerhalb des Docker-Netzes funktionieren.
+# Exakt erlaubte Hostnamen (case-insensitive, keine Wildcards).
 hosts:
+  # --- Lab-/Compose-interne Test-Ziele ---
   - localhost
   - juice-shop          # OWASP Juice Shop (Compose-internes Test-Ziel)
   - dvwa                # optionales weiteres Lab-Ziel
+  # --- Autorisierte externe Ziele (vom Betreiber freigegeben, 2026-06-03) ---
+  - secdrills.com
+  - crm.kutschi.consulting
 
-# Erlaubte IP-Adressen und CIDR-Bereiche. Lab-Default: loopback + RFC 1918.
+# Erlaubte IP-Adressen und CIDR-Bereiche.
 cidrs:
   - 127.0.0.0/8         # loopback
   - 10.0.0.0/8          # RFC 1918
   - 172.16.0.0/12       # RFC 1918 (umfasst Docker-Default-Bridge-Netze)
   - 192.168.0.0/16      # RFC 1918
+  - 185.158.133.1/32    # autorisiertes externes Ziel (secdrills.com / crm.kutschi.consulting, 2026-06-03)

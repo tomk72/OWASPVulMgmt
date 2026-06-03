@@ -13,6 +13,7 @@ services:
       - "8000:8000"
     volumes:
       - ./targets_allowlist.yaml:/app/targets_allowlist.yaml:ro
+      - scan_data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -30,6 +31,7 @@ services:
     build:
       context: .
       dockerfile: docker/worker.Dockerfile
+    command: celery -A app.workers.celery_app worker --loglevel=INFO --concurrency=2
     env_file: .env
     volumes:
       - ./targets_allowlist.yaml:/app/targets_allowlist.yaml:ro

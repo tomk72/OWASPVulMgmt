@@ -89,28 +89,41 @@ def test_is_authorized_bool_api():
     assert gate.is_authorized("https://google.com") is False
 
 
-def test_allow_public_requires_explicit_cidr():
-    # allow_public=True erlaubt öffentliche IPs nur, wenn per CIDR gelistet.
+def test_allow_public_listed_host_allowed_regardless_of_ip():
+    # allow_public=True: explizit gelisteter Hostname ist erlaubt, egal welche
+    # (auch öffentliche) IP er auflöst – der Eintrag IST die Freigabe.
     gate = make_gate(
-        resolved={"ext.example": ["203.0.113.10"]},
+        resolved={"secdrills.com": ["185.158.133.1"]},
         allow_public=True,
         private_only=False,
-        hosts=["ext.example"],
-        cidrs=["203.0.113.0/24"],
+        hosts=["secdrills.com"],
+        cidrs=["10.0.0.0/8"],
     )
-    result = gate.authorize("http://ext.example")
-    assert result.matched_rule == "host:ext.example"
+    result = gate.authorize("https://secdrills.com")
+    assert result.matched_rule == "host:secdrills.com:public-authorized"
+    assert result.resolved_ips == ("185.158.133.1",)
 
-    # Ohne passenden CIDR bleibt es abgelehnt.
-    gate2 = make_gate(
-        resolved={"ext.example": ["198.51.100.7"]},
+
+def test_allow_public_unlisted_host_still_rejected():
+    gate = make_gate(
+        resolved={"evil.example": ["203.0.113.9"]},
         allow_public=True,
         private_only=False,
-        hosts=["ext.example"],
-        cidrs=["203.0.113.0/24"],
+        hosts=["secdrills.com"],
+        cidrs=["10.0.0.0/8"],
     )
     with pytest.raises(AuthorizationError):
-        gate2.authorize("http://ext.example")
+        gate.authorize("https://evil.example")
+
+
+def test_allow_public_ip_literal_still_requires_cidr():
+    # Auch bei allow_public muss ein IP-LITERAL in einem CIDR stehen.
+    gate = make_gate(
+        allow_public=True, private_only=False,
+        hosts=["secdrills.com"], cidrs=["10.0.0.0/8"],
+    )
+    with pytest.raises(AuthorizationError):
+        gate.authorize("http://8.8.8.8")
 
 
 def test_missing_allowlist_file_fails_closed(tmp_path):
