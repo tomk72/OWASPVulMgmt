@@ -1,0 +1,28 @@
+# --- Phase 0: Gerüst & Sicherheit ---
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.1
+PyYAML==6.0.2
+structlog==24.4.0
+httpx==0.28.1
+
+# --- Phase 1: Orchestrierung ---
+celery==5.4.0
+redis==5.2.1
+zaproxy==0.3.2
+
+# --- Phase 2: Persistenz ---
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.10
+
+# --- Phase 3: Report-Layer ---
+anthropic==0.42.0
+weasyprint==63.1
+Jinja2==3.1.5
+
+# --- Phase 4: UI ---
+streamlit==1.41.1
+
+# --- Tests / Dev ---
+pytest==8.3.4

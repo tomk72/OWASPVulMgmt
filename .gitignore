@@ -1,0 +1,25 @@
+# Secrets
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Scan-Artefakte / Reports
+/data/
+*.pdf
+*.jsonl
+scan_output/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store

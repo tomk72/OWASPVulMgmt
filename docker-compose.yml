@@ -1,0 +1,123 @@
+# =============================================================================
+# Lab-only Vulnerability Scanning & Reporting Stack
+# Default-Netz ist isoliert; scannt nur Allowlist-Ziele (targets_allowlist.yaml).
+# =============================================================================
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    env_file: .env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./targets_allowlist.yaml:/app/targets_allowlist.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vulmgmt
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    env_file: .env
+    volumes:
+      - ./targets_allowlist.yaml:/app/targets_allowlist.yaml:ro
+      - scan_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      zap:
+        condition: service_started
+    networks:
+      - vulmgmt
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - vulmgmt
+
+  postgres:
+    image: postgres:16-alpine
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vulmgmt}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vulmgmt}
+      POSTGRES_DB: ${POSTGRES_DB:-vulmgmt}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vulmgmt}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - vulmgmt
+
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    command: >
+      zap.sh -daemon -host 0.0.0.0 -port 8090
+      -config api.key=${ZAP_API_KEY:-change-me-zap-api-key}
+      -config api.addrs.addr.name=.*
+      -config api.addrs.addr.regex=true
+    ports:
+      - "8090:8090"
+    networks:
+      - vulmgmt
+
+  streamlit:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    command: >
+      streamlit run ui/streamlit_app.py
+      --server.address=0.0.0.0 --server.port=8501
+    env_file: .env
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./targets_allowlist.yaml:/app/targets_allowlist.yaml:ro
+    depends_on:
+      - api
+    networks:
+      - vulmgmt
+
+  # ---- Lab-Test-Ziel: OWASP Juice Shop ------------------------------------
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    ports:
+      - "3000:3000"
+    networks:
+      - vulmgmt
+
+networks:
+  vulmgmt:
+    driver: bridge
+
+volumes:
+  pg_data:
+  scan_data:
