@@ -62,6 +62,45 @@ def test_local_client_failure_falls_back_offline():
     assert all("fallback" in v.model for v in views)
 
 
+def _payload_with_repeated_theme():
+    # Dasselbe Thema (CWE-693, identischer Titel) auf 5 verschiedenen Seiten.
+    findings = []
+    for i in range(5):
+        findings.append({
+            "finding_id": f"F-{i}", "title": "Missing Security Header",
+            "severity": "medium", "confidence": "high", "priority": "P2",
+            "category": "misconfig", "cwe": ["CWE-693"],
+            "affected_assets": [f"http://t/page{i}"],
+            "recommendation": "Header setzen.", "source_engines": ["zap"],
+            "evidence_ids": [f"E{i}"], "risk": {"likelihood": 2, "impact": 3, "score": 6},
+        })
+    return {
+        "scan": {"id": "s", "target_url": "http://t", "profile": "baseline",
+                 "status": "done", "engines_used": ["zap"], "created_at": None},
+        "summary": {"total_findings": 5, "severity_counts": {"medium": 5},
+                    "distinct_engines": ["zap"], "single_source": True, "asset_count": 5},
+        "findings": findings, "assets": [], "evidence_register": [],
+    }
+
+
+def test_grouping_collapses_repeated_theme():
+    from app.reporting.audiences import group_findings, _offline_actions, _offline_prioritized
+    payload = _payload_with_repeated_theme()
+    groups = group_findings(payload)
+    # 5 Einzel-Findings -> 1 Thema mit 5 betroffenen Stellen.
+    assert len(groups) == 1
+    assert len(groups[0]["affected_assets"]) == 5
+
+    actions = _offline_actions(payload)
+    # Genau EIN Maßnahmen-Eintrag (nicht 5), mit Hinweis auf 5 Stellen.
+    assert actions.count("Missing Security Header") == 1
+    assert "5 Stellen" in actions
+
+    prioritized = _offline_prioritized(payload)
+    assert prioritized.count("Missing Security Header") == 1
+    assert "5 Stellen" in prioritized
+
+
 def test_report_service_persists_audience_views():
     scan_id, _ = _payload()
     out = generate_report(scan_id)  # local_llm_client=None -> offline
