@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -35,6 +37,46 @@ def set_status(
     if error is not None:
         scan.error = error
     session.flush()
+
+
+def reap_stale_running(session: Session, max_seconds: int) -> int:
+    """Markiert Scans, die zu lange in queued/running hängen, als failed.
+
+    Schützt vor 'ewig running' (z.B. abgestürzter Worker). Vergleicht das
+    letzte Update gegen die maximal plausible Scan-Dauer.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=max_seconds)
+    stmt = select(Scan).where(Scan.status.in_([ScanStatus.QUEUED.value,
+                                               ScanStatus.RUNNING.value]))
+    reaped = 0
+    for scan in session.scalars(stmt):
+        updated = scan.updated_at
+        if updated is None:
+            continue
+        if updated.tzinfo is None:
+            updated = updated.replace(tzinfo=timezone.utc)
+        if updated < cutoff:
+            scan.status = ScanStatus.FAILED.value
+            scan.error = (
+                f"Zeitüberschreitung: kein Abschluss innerhalb {max_seconds}s "
+                "(als fehlgeschlagen markiert; ggf. Worker-Logs prüfen)."
+            )
+            reaped += 1
+    if reaped:
+        session.flush()
+    return reaped
+
+
+def cancel_scan(session: Session, scan_id: str) -> bool:
+    """Bricht einen laufenden/wartenden Scan ab (markiert ihn als failed)."""
+    scan = session.get(Scan, scan_id)
+    if scan is None or scan.status not in (ScanStatus.QUEUED.value,
+                                           ScanStatus.RUNNING.value):
+        return False
+    scan.status = ScanStatus.FAILED.value
+    scan.error = "Vom Benutzer abgebrochen."
+    session.flush()
+    return True
 
 
 def set_engines(session: Session, scan_id: str, engines: list[str]) -> None:

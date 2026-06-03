@@ -47,21 +47,53 @@ with st.sidebar:
         pass
 
     st.subheader("Ziel wählen (Allowlist)")
-    host_options = [f"http://{h}:3000" for h in targets.get("hosts", [])]
-    preset = st.selectbox("Freigegebene Ziele", options=host_options or ["–"])
-    custom = st.text_input("oder eigenes Ziel (muss in Allowlist sein)", value="")
-    target_url = custom.strip() or preset
-    profile = st.selectbox("Scan-Profil", ["baseline", "full"])
+    hosts = targets.get("hosts", [])
+    host = st.selectbox("Freigegebener Host", options=hosts or ["–"])
+
+    def _default_url(h: str) -> str:
+        # Sinnvolle Default-URL je Host (kein hart kodierter Port mehr).
+        if h == "juice-shop":
+            return "http://juice-shop:3000"   # Juice Shop lauscht auf 3000
+        if h in ("localhost", "dvwa"):
+            return f"http://{h}"
+        return f"https://{h}"                  # externe Ziele: HTTPS (443)
+
+    # Editierbar: Schema/Port lassen sich pro Host anpassen. Eigener Key je Host,
+    # damit beim Wechsel der passende Default vorgeschlagen wird.
+    target_url = st.text_input(
+        "Ziel-URL (anpassbar – Schema/Port nach Bedarf)",
+        value=_default_url(host),
+        key=f"target_url_{host}",
+    ).strip()
+    st.caption(f"Wird gescannt: `{target_url}`")
+    profile = st.selectbox(
+        "Scan-Profil", ["baseline", "full"],
+        help="baseline: schnell (Spider + passive Checks). "
+             "full: gründlich (ZAP Active Scan + Subdomain-Discovery) – kann viele Minuten dauern.",
+    )
 
     if st.button("🚀 Scan starten", type="primary", use_container_width=True):
         resp = api_post("/scans", json={"target_url": target_url, "profile": profile})
         if resp.status_code == 202:
             st.session_state["scan_id"] = resp.json()["id"]
+            st.session_state.pop("scan_error", None)
             st.success(f"Scan gestartet: {resp.json()['id']}")
         else:
-            st.error(f"Abgelehnt ({resp.status_code}): {resp.json().get('detail')}")
+            try:
+                detail = resp.json().get("detail")
+            except Exception:  # noqa: BLE001
+                detail = resp.text
+            st.session_state["scan_error"] = f"Abgelehnt ({resp.status_code}): {detail}"
 
-    st.caption("Nur Allowlist-Ziele sind erlaubt. Öffentliche Ziele werden abgelehnt.")
+    # Ablehnung gut sichtbar und über Reruns hinweg anzeigen, bis ein neuer
+    # Scan startet (verhindert 'Fehlermeldung bleibt unklar stehen').
+    if st.session_state.get("scan_error"):
+        st.error(st.session_state["scan_error"])
+        if st.button("Meldung ausblenden"):
+            st.session_state.pop("scan_error", None)
+            st.rerun()
+
+    st.caption("ℹ️ Es sind ausschließlich Ziele aus der Allowlist scanbar.")
 
 
 # --- Scan-Auswahl -----------------------------------------------------------
@@ -100,9 +132,26 @@ st.write({"Ziel": detail["target_url"], "Profil": detail["profile"],
 if detail.get("error"):
     st.error(detail["error"])
 
+if status_val in ("queued", "running"):
+    elapsed = None
+    try:
+        import datetime as _dt
+        started = _dt.datetime.fromisoformat(detail["created_at"])
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=_dt.timezone.utc)
+        elapsed = int((_dt.datetime.now(_dt.timezone.utc) - started).total_seconds())
+    except Exception:  # noqa: BLE001
+        pass
+    hint = "Im Profil **full** kann ein echter Scan (ZAP Active Scan, Nuclei) "
+    hint += "viele Minuten dauern – das ist normal. Für schnelle Ergebnisse **baseline** wählen."
+    st.info(f"⏳ Läuft{f' seit {elapsed}s' if elapsed is not None else ''}. {hint}")
+    if st.button("🛑 Scan abbrechen"):
+        api_post(f"/scans/{selected}/cancel")
+        st.rerun()
+
 # Auto-Refresh solange running/queued
 if status_val in ("queued", "running"):
-    time.sleep(2)
+    time.sleep(3)
     st.rerun()
 
 

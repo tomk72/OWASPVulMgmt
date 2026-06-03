@@ -52,6 +52,11 @@ def get_gate() -> AuthorizationGate:
     return AuthorizationGate.from_file(settings.allowlist_path)
 
 
+# Maximal plausible Scan-Dauer; danach gilt ein 'running'-Scan als hängend.
+def _max_scan_seconds() -> int:
+    return settings.zap_timeout + settings.nuclei_timeout + 600
+
+
 # --- Schemas ----------------------------------------------------------------
 
 
@@ -111,6 +116,7 @@ def create_scan(req: ScanRequest) -> dict:
 @app.get("/scans", tags=["scans"])
 def list_scans() -> list[dict]:
     with session_scope() as session:
+        repo.reap_stale_running(session, _max_scan_seconds())
         return [
             {"id": s.id, "target_url": s.target_url, "profile": s.profile,
              "status": s.status, "engines": s.engines,
@@ -122,6 +128,7 @@ def list_scans() -> list[dict]:
 @app.get("/scans/{scan_id}", tags=["scans"])
 def get_scan(scan_id: str) -> dict:
     with session_scope() as session:
+        repo.reap_stale_running(session, _max_scan_seconds())
         scan = repo.get_scan(session, scan_id)
         if scan is None:
             raise HTTPException(404, "Scan nicht gefunden")
@@ -159,6 +166,17 @@ def get_assets(scan_id: str) -> list[dict]:
              "exposure": a.exposure}
             for a in repo.get_assets(session, scan_id)
         ]
+
+
+@app.post("/scans/{scan_id}/cancel", tags=["scans"])
+def cancel_scan(scan_id: str) -> dict:
+    with session_scope() as session:
+        if repo.get_scan(session, scan_id) is None:
+            raise HTTPException(404, "Scan nicht gefunden")
+        ok = repo.cancel_scan(session, scan_id)
+    if not ok:
+        raise HTTPException(409, "Scan ist nicht (mehr) abbrechbar.")
+    return {"scan_id": scan_id, "status": "cancelled"}
 
 
 @app.post("/scans/{scan_id}/report", tags=["report"], status_code=status.HTTP_202_ACCEPTED)

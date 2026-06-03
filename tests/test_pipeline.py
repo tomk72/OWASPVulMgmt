@@ -66,6 +66,34 @@ def test_offline_report_renders_all_sections():
     assert "E1" in md
 
 
+def test_reap_stale_running_marks_failed():
+    from datetime import datetime, timedelta, timezone
+    from app.db.models import ScanStatus
+
+    with session_scope() as session:
+        scan = repo.create_scan(session, "http://127.0.0.1:3000", "full")
+        repo.set_status(session, scan.id, ScanStatus.RUNNING)
+        scan_id = scan.id
+        # Künstlich altern lassen (Update-Zeit weit in der Vergangenheit).
+        scan.updated_at = datetime.now(timezone.utc) - timedelta(seconds=99999)
+
+    with session_scope() as session:
+        reaped = repo.reap_stale_running(session, max_seconds=3600)
+    assert reaped == 1
+    with session_scope() as session:
+        assert repo.get_scan(session, scan_id).status == "failed"
+
+
+def test_baseline_profile_disables_active_scan(monkeypatch):
+    # baseline -> kein ZAP Active Scan, kein subfinder (schnell).
+    from app.services import scan_service
+    assert scan_service._profile_config("baseline") == {
+        "active_scan": False, "subfinder": False
+    }
+    full = scan_service._profile_config("full")
+    assert "active_scan" in full and "subfinder" in full
+
+
 def test_report_service_offline_path():
     scan_id = _create_scan()
     execute_scan(scan_id)

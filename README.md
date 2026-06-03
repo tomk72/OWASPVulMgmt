@@ -174,6 +174,22 @@ Die Tests decken das Authorization-Gate ab (Allowlist-Treffer, Ablehnung
 starten, Live-Status verfolgen, Findings-Tabelle ansehen, Report generieren
 und als PDF/Markdown herunterladen.
 
+**Ziel-URL & Port:** Die UI schlägt je Host eine sinnvolle Default-URL vor
+(`juice-shop` → `http://juice-shop:3000`, externe Hosts → `https://host`) und
+lässt Schema/Port frei anpassen. Es gibt **keinen** hart kodierten Port – ein
+Ziel muss tatsächlich auf dem gewählten Port lauschen, sonst läuft der Scan in
+den Timeout.
+
+**Scan-Profile:**
+- `baseline` – schnell: ZAP Spider + passive Checks, kein aktiver Scan, keine
+  Subdomain-Enumeration. Empfohlen für den ersten Durchlauf.
+- `full` – gründlich: ZAP Active Scan + subfinder/httpx-Discovery. Kann je nach
+  Ziel **viele Minuten** dauern (Status bleibt entsprechend lange `running`).
+
+Hängende/abgestürzte Läufe werden nach Ablauf der maximalen Scan-Dauer
+automatisch als `failed` markiert; laufende Scans lassen sich in der UI per
+„Scan abbrechen" bzw. `POST /scans/{id}/cancel` stoppen.
+
 **API-Endpoints:**
 
 | Methode & Pfad                  | Zweck                                  |
@@ -185,6 +201,7 @@ und als PDF/Markdown herunterladen.
 | `GET  /scans/{id}`              | Status                                 |
 | `GET  /scans/{id}/findings`     | Findings                               |
 | `GET  /scans/{id}/assets`       | Asset-Inventar                         |
+| `POST /scans/{id}/cancel`       | Laufenden Scan abbrechen               |
 | `POST /scans/{id}/report`       | Report generieren                      |
 | `GET  /scans/{id}/report`       | Report (Markdown)                      |
 | `GET  /scans/{id}/report.pdf`   | Report (PDF-Download)                  |

@@ -61,3 +61,14 @@ def test_report_before_scan_done_conflict(client):
     # Scan-ID ohne Lauf existiert nicht -> 404.
     r = client.post("/scans/doesnotexist/report")
     assert r.status_code == 404
+
+
+def test_cancel_unknown_scan_404(client):
+    assert client.post("/scans/nope/cancel").status_code == 404
+
+
+def test_cancel_done_scan_conflict(client):
+    # Demo-Scan läuft sofort durch -> done -> nicht mehr abbrechbar.
+    scan_id = client.post("/scans", json={"target_url": "http://127.0.0.1:3000"}).json()["id"]
+    assert client.get(f"/scans/{scan_id}").json()["status"] == "done"
+    assert client.post(f"/scans/{scan_id}/cancel").status_code == 409
