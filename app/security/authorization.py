@@ -145,14 +145,30 @@ class AuthorizationGate:
                 "Trage das Ziel in targets_allowlist.yaml ein, falls autorisiert."
             )
 
-        # DNS-Rebinding-Schutz: alle aufgelösten IPs müssen erlaubt sein.
+        # IPs best-effort auflösen (für Ergebnis/Logging und den Lab-only-Check).
         try:
             resolved = self._resolve(hostname)
+            resolve_error: OSError | None = None
         except OSError as exc:
-            raise AuthorizationError(
-                f"Host '{hostname}' konnte nicht aufgelöst werden: {exc}."
-            ) from exc
+            resolved = []
+            resolve_error = exc
 
+        if self._config.allow_public:
+            # Explizit gelisteter Hostname gilt als autorisiertes Ziel; der
+            # Eintrag IST die Freigabe (unabhängig von der aufgelösten IP).
+            return AuthorizationResult(
+                target_url=str(target_url),
+                hostname=hostname,
+                resolved_ips=tuple(resolved),
+                matched_rule=f"host:{hostname}:public-authorized",
+            )
+
+        # Lab-only (allow_public=false): strikter DNS-Rebinding-Schutz –
+        # alle aufgelösten IPs müssen erlaubt (privat/gelistet) sein.
+        if resolve_error is not None:
+            raise AuthorizationError(
+                f"Host '{hostname}' konnte nicht aufgelöst werden: {resolve_error}."
+            ) from resolve_error
         if not resolved:
             raise AuthorizationError(
                 f"Host '{hostname}' lieferte keine IP-Adresse (nicht autorisierbar)."
