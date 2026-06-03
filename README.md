@@ -12,20 +12,27 @@ implementiert**, sondern als Container bzw. Subprozesse eingebunden.
 
 ---
 
-## Status: Phase 0 – Gerüst & Sicherheit
+## Status: Phasen 0–4 implementiert
 
-Diese Phase liefert das lauffähige Grundgerüst:
+- **Phase 0** – Authorization-Gate, docker-compose, Healthcheck, Logging
+- **Phase 1** – Scan-Orchestrierung: FastAPI-Endpoints, Celery-Tasks, ZAP +
+  Nuclei + subfinder/httpx, Status-Tracking, Timeouts
+- **Phase 2** – Normalisierung: einheitliches Finding-Schema, Engine-Adapter
+  mit CWE-Mapping, Deduplizierung, Persistenz (PostgreSQL) + Asset-Inventar
+- **Phase 3** – Report-Layer: Claude (Prompt-Caching, strukturiertes JSON →
+  Markdown), 11-Sektionen-Report mit Guardrails, WeasyPrint → PDF
+- **Phase 4** – Streamlit-UI: Ziel wählen, Scan starten, Live-Status,
+  Findings-Tabelle, Report-Generierung + PDF/Markdown-Download
 
-- Repo-Struktur + `docker-compose` mit allen Services
-- `.env.example` für Secrets
-- **Authorization-Gate** (`targets_allowlist.yaml` + `app/security/authorization.py`)
-- Healthcheck-Endpoint + strukturiertes Logging (structlog)
-- OWASP Juice Shop als lokales Test-Ziel im Compose-Stack
+### Demo-Modus (ohne Engine-Container testbar)
 
-Die Scan-Orchestrierung (Phase 1), Normalisierung (Phase 2), der Report-Layer
-(Phase 3) und die Streamlit-UI (Phase 4) sind als klar getrennte Module
-vorbereitet, aber noch nicht implementiert. `POST /scans` liefert in Phase 0
-nur das Ergebnis der Allowlist-Prüfung zurück (Authorization-Gate-Demo).
+Mit `ENGINE_MODE=demo` läuft die **komplette Pipeline** (Normalisierung,
+Dedup, Persistenz, Report, UI) gegen realistische, synthetische Beispieldaten
+(Juice-Shop-typische Findings) – ideal zum Testen ohne ZAP/Nuclei. Demo-Läufe
+werden im Report deutlich als synthetisch markiert. Default ist `real`.
+
+Ist kein `ANTHROPIC_API_KEY` gesetzt, erzeugt ein deterministischer
+**Offline-Renderer** denselben 11-Sektionen-Report (für Tests/Air-Gap).
 
 ---
 
@@ -55,19 +62,20 @@ OWASPVulMgmt/
 │   ├── backend.Dockerfile      # FastAPI-Image
 │   └── worker.Dockerfile       # Celery-Worker inkl. nuclei/httpx/subfinder
 ├── app/
-│   ├── main.py                 # FastAPI-App, Healthcheck, /scans (Gate-Demo)
+│   ├── main.py                 # FastAPI-App + alle Endpoints
 │   ├── config.py               # Settings aus Umgebungsvariablen
 │   ├── logging_conf.py         # structlog-Konfiguration
-│   ├── security/
-│   │   └── authorization.py    # Allowlist-Gate (nicht umgehbar)
-│   ├── schemas/                # Pydantic-Schemata (Phase 2)
-│   ├── scanners/               # Engine-Adapter (Phase 1/2)
-│   ├── workers/                # Celery-App + Tasks (Phase 1)
-│   └── reporting/              # Claude-Report-Layer (Phase 3)
+│   ├── security/authorization.py   # Allowlist-Gate (nicht umgehbar)
+│   ├── schemas/finding.py      # Finding-/Asset-Schema (Pydantic v2)
+│   ├── scanners/               # Engine-Runner: zap, nuclei, discovery, demo
+│   ├── normalize/              # Adapter, CWE-Mapping, Dedup
+│   ├── db/                     # SQLAlchemy: base, models, repository
+│   ├── services/               # Orchestrierung: scan_service, report_service
+│   ├── workers/                # Celery-App + Tasks
+│   └── reporting/              # payload, prompt, generator (Claude), pdf
 ├── ui/
-│   └── streamlit_app.py        # Streamlit-UI (Phase 4, Platzhalter)
-└── tests/
-    └── test_authorization.py   # Tests für das Authorization-Gate
+│   └── streamlit_app.py        # Streamlit-UI (Phase 4)
+└── tests/                      # 29 Tests: Gate, Normalisierung, Pipeline, API
 ```
 
 ---
@@ -160,10 +168,37 @@ Die Tests decken das Authorization-Gate ab (Allowlist-Treffer, Ablehnung
 
 ---
 
-## Roadmap
+## Nutzung (Web-UI & API)
 
-- **Phase 0** ✅ Gerüst & Sicherheit (diese Phase)
-- **Phase 1** Scan-Orchestrierung (ZAP, Nuclei, subfinder, httpx via Celery)
-- **Phase 2** Normalisierung (einheitliches Finding-Schema, Dedup, Persistenz)
-- **Phase 3** Report-Layer (Claude → Markdown → WeasyPrint-PDF)
-- **Phase 4** Streamlit-UI & End-to-End-Test gegen Juice Shop
+**Streamlit-UI:** http://localhost:8501 – Ziel aus der Allowlist wählen, Scan
+starten, Live-Status verfolgen, Findings-Tabelle ansehen, Report generieren
+und als PDF/Markdown herunterladen.
+
+**API-Endpoints:**
+
+| Methode & Pfad                  | Zweck                                  |
+|---------------------------------|----------------------------------------|
+| `GET  /health`                  | Healthcheck                            |
+| `GET  /targets`                 | Allowlist (für UI)                     |
+| `POST /scans`                   | Scan anlegen (Gate-geprüft) + enqueuen |
+| `GET  /scans`                   | Scans auflisten                        |
+| `GET  /scans/{id}`              | Status                                 |
+| `GET  /scans/{id}/findings`     | Findings                               |
+| `GET  /scans/{id}/assets`       | Asset-Inventar                         |
+| `POST /scans/{id}/report`       | Report generieren                      |
+| `GET  /scans/{id}/report`       | Report (Markdown)                      |
+| `GET  /scans/{id}/report.pdf`   | Report (PDF-Download)                  |
+
+Schneller Demo-Durchlauf ohne Engines:
+
+```bash
+echo "ENGINE_MODE=demo" >> .env
+docker compose up -d --build
+# UI: http://localhost:8501  → Ziel "http://juice-shop:3000" → Scan starten
+```
+
+## Roadmap / Ausblick
+
+- ✅ **Phasen 0–4** implementiert und getestet (29 Tests, `pytest`)
+- Nächste Schritte: authentifizierte Scans (ZAP-Context/Session), zusätzliche
+  Engines, Scan-Scheduling, Multi-User-Auth fürs Frontend.

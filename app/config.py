@@ -29,9 +29,19 @@ class Settings(BaseSettings):
     zap_base_url: str = Field(default="http://zap:8090")
     zap_api_key: str = Field(default="")
 
+    # Scan-Orchestrierung (Phase 1)
+    # ENGINE_MODE: "real" (Subprozesse/ZAP-Daemon) oder "demo" (synthetische Daten)
+    engine_mode: str = Field(default="real")
+    enable_zap_active_scan: bool = Field(default=True)
+    enable_subfinder: bool = Field(default=True)
+    nuclei_timeout: int = Field(default=900)
+    zap_timeout: int = Field(default=1200)
+    celery_task_always_eager: bool = Field(default=False)
+
     # Report-Layer (Phase 3)
     anthropic_api_key: str = Field(default="")
     report_model: str = Field(default="claude-sonnet-4-6")
+    report_output_dir: str = Field(default="/data/reports")
 
 
 @lru_cache

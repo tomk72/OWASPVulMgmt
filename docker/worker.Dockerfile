@@ -36,6 +36,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Phase 1 ersetzt diesen Platzhalter durch den echten Celery-Worker-Start:
-#   celery -A app.workers.celery_app worker --loglevel=INFO
-CMD ["python", "-c", "print('Worker-Image bereit. Celery-Tasks folgen in Phase 1.'); import time; time.sleep(2**31)"]
+CMD ["celery", "-A", "app.workers.celery_app", "worker", "--loglevel=INFO", "--concurrency=2"]
