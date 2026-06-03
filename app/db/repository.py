@@ -7,7 +7,14 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.db.models import AssetRow, FindingRow, ReportRow, Scan, ScanStatus
+from app.db.models import (
+    AssetRow,
+    AudienceReportRow,
+    FindingRow,
+    ReportRow,
+    Scan,
+    ScanStatus,
+)
 from app.schemas.finding import Asset, Finding
 
 
@@ -161,6 +168,40 @@ def save_report(
     session.add(row)
     session.flush()
     return row
+
+
+def replace_audience_views(session: Session, scan_id: str, views) -> None:
+    """Ersetzt die zielgruppengerechten Sichten eines Scans."""
+    session.query(AudienceReportRow).filter(
+        AudienceReportRow.scan_id == scan_id
+    ).delete()
+    for v in views:
+        session.add(
+            AudienceReportRow(
+                scan_id=scan_id,
+                audience=v.audience,
+                title=v.title,
+                markdown=v.markdown,
+                model=v.model,
+                generated_offline=v.offline,
+            )
+        )
+    session.flush()
+
+
+def get_audience_views(session: Session, scan_id: str) -> list[AudienceReportRow]:
+    stmt = select(AudienceReportRow).where(AudienceReportRow.scan_id == scan_id)
+    return list(session.scalars(stmt))
+
+
+def get_audience_view(
+    session: Session, scan_id: str, audience: str
+) -> AudienceReportRow | None:
+    stmt = select(AudienceReportRow).where(
+        AudienceReportRow.scan_id == scan_id,
+        AudienceReportRow.audience == audience,
+    )
+    return session.scalars(stmt).first()
 
 
 def latest_report(session: Session, scan_id: str) -> ReportRow | None:

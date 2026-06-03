@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     report_model: str = Field(default="claude-sonnet-4-6")
     report_output_dir: str = Field(default="/data/reports")
 
+    # Lokaler LLM-Aufbereitungs-Layer (Ollama / Mistral) – zielgruppengerechte
+    # Sichten. Bleibt offline-fähig: ist Ollama nicht erreichbar, greift ein
+    # deterministischer Offline-Renderer.
+    local_llm_enabled: bool = Field(default=True)
+    ollama_base_url: str = Field(default="http://ollama:11434")
+    ollama_model: str = Field(default="mistral")
+    local_llm_timeout: int = Field(default=180)
+
 
 @lru_cache
 def get_settings() -> Settings:

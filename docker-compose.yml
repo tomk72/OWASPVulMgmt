@@ -108,6 +108,18 @@ services:
     networks:
       - vulmgmt
 
+  # ---- Lokaler LLM-Aufbereitungs-Layer (Ollama / Mistral) -----------------
+  # Optional: ist Ollama nicht erreichbar, greift der Offline-Renderer.
+  # Modell einmalig laden:  docker compose exec ollama ollama pull mistral
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - vulmgmt
+
   # ---- Lab-Test-Ziel: OWASP Juice Shop ------------------------------------
   juice-shop:
     image: bkimminich/juice-shop:latest
@@ -123,3 +135,4 @@ networks:
 volumes:
   pg_data:
   scan_data:
+  ollama_data:

@@ -9,13 +9,14 @@ from app.config import get_settings
 from app.db import repository as repo
 from app.db.base import session_scope
 from app.logging_conf import get_logger
+from app.reporting.audience_report import generate_audience_views
 from app.reporting.generator import generate_markdown
 from app.reporting.payload import build_payload
 
 log = get_logger(__name__)
 
 
-def generate_report(scan_id: str, llm_client=None) -> dict:
+def generate_report(scan_id: str, llm_client=None, local_llm_client=None) -> dict:
     settings = get_settings()
     with session_scope() as session:
         scan = repo.get_scan(session, scan_id)
@@ -27,6 +28,10 @@ def generate_report(scan_id: str, llm_client=None) -> dict:
 
     report_date = date.today().isoformat()
     result = generate_markdown(payload, report_date, llm_client=llm_client)
+
+    # Zielgruppengerechte Sichten über den lokalen LLM-Layer (Ollama/Mistral),
+    # mit Offline-Fallback. Grundet auf demselben Finding-JSON.
+    audience_views = generate_audience_views(payload, client=local_llm_client)
 
     # PDF best-effort (WeasyPrint braucht System-Libs; Fehler bricht nicht ab).
     pdf_path = None
@@ -48,12 +53,14 @@ def generate_report(scan_id: str, llm_client=None) -> dict:
             generated_offline=result.offline,
         )
         report_id = row.id
+        repo.replace_audience_views(session, scan_id, audience_views)
 
     log.info(
         "report_generated",
         scan_id=scan_id,
         offline=result.offline,
         pdf=bool(pdf_path),
+        audiences=[(v.audience, v.model) for v in audience_views],
     )
     return {
         "report_id": report_id,
@@ -61,4 +68,9 @@ def generate_report(scan_id: str, llm_client=None) -> dict:
         "model": result.model,
         "pdf_path": pdf_path,
         "markdown": result.markdown,
+        "audiences": [
+            {"audience": v.audience, "title": v.title, "model": v.model,
+             "offline": v.offline}
+            for v in audience_views
+        ],
     }
