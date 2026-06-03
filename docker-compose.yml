@@ -24,6 +24,11 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+    # Erlaubt den Zugriff auf eine auf dem Host laufende Ollama-Instanz
+    # (OLLAMA_BASE_URL=http://host.docker.internal:11434). Auf macOS/Windows
+    # ohnehin vorhanden, auf Linux via host-gateway.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - vulmgmt
 
@@ -43,6 +48,8 @@ services:
         condition: service_healthy
       zap:
         condition: service_started
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - vulmgmt
 
@@ -109,10 +116,14 @@ services:
       - vulmgmt
 
   # ---- Lokaler LLM-Aufbereitungs-Layer (Ollama / Mistral) -----------------
-  # Optional: ist Ollama nicht erreichbar, greift der Offline-Renderer.
-  # Modell einmalig laden:  docker compose exec ollama ollama pull mistral
+  # Optional: Läuft Ollama bereits auf dem Host (empfohlen), bleibt dieser
+  # Container AUS – api/worker erreichen die Host-Ollama über
+  # host.docker.internal (siehe .env: OLLAMA_BASE_URL). Nur bei Bedarf eine
+  # containerisierte Ollama starten:  docker compose --profile ollama up -d
+  # Modell laden:  docker compose exec ollama ollama pull mistral
   ollama:
     image: ollama/ollama:latest
+    profiles: ["ollama"]
     ports:
       - "11434:11434"
     volumes:

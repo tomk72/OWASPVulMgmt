@@ -46,11 +46,17 @@ lokal:
 
 Beide Wege grunden auf demselben Finding-JSON (keine erfundenen Inhalte, volle
 Traceability per Finding-ID). Ist Ollama nicht erreichbar, greift ein
-deterministischer Offline-Renderer. Modell laden:
+deterministischer Offline-Renderer.
 
-```bash
-docker compose exec ollama ollama pull mistral
-```
+**Ollama-Anbindung – zwei Varianten:**
+
+- **A) Ollama läuft bereits auf dem Host** (empfohlen): Default. `.env` setzt
+  `OLLAMA_BASE_URL=http://host.docker.internal:11434`; api/worker erreichen die
+  Host-Instanz (auf Linux via `host-gateway`). Modell auf dem Host bereitstellen:
+  `ollama pull mistral`. Der Ollama-Container wird **nicht** gestartet.
+- **B) Containerisierte Ollama:** `docker compose --profile ollama up -d` und in
+  `.env` `OLLAMA_BASE_URL=http://ollama:11434` setzen, dann
+  `docker compose exec ollama ollama pull mistral`.
 
 Abruf: in der UI unter „Zielgruppengerechte Aufbereitung" (Tabs) oder per API
 `GET /scans/{id}/report/audiences` und `GET /scans/{id}/report/audience/{audience}`.
@@ -163,6 +169,17 @@ curl -s -X POST http://localhost:8000/scans \
 ```
 
 ---
+
+## Smoke-Test (gegen laufenden Stack)
+
+Nach `docker compose up` prüft ein Skript den End-to-End-Fluss (Health → Scan →
+Findings → Report → Zielgruppen-Sichten):
+
+```bash
+scripts/smoke.sh http://juice-shop:3000
+# oder gegen ein anderes Allowlist-Ziel:
+API_URL=http://localhost:8000 scripts/smoke.sh https://crm.kutschi.consulting
+```
 
 ## Tests
 
