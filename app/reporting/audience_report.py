@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from app.config import get_settings
 from app.logging_conf import get_logger
-from app.reporting.audiences import AUDIENCES, build_user_message
+from app.reporting.audiences import AUDIENCES, build_user_message, group_findings
 from app.reporting.local_llm import OllamaClient
 
 log = get_logger(__name__)
@@ -28,7 +28,11 @@ class AudienceView:
 
 def generate_audience_views(payload: dict, client=None) -> list[AudienceView]:
     settings = get_settings()
-    payload_json = json.dumps(payload, ensure_ascii=False, indent=2)
+    # Thematisch gebündelte Sicht zusätzlich mitgeben, damit das LLM gleichartige
+    # Befunde über mehrere Assets zusammenfasst statt sie pro URL aufzuzählen.
+    enriched = dict(payload)
+    enriched["grouped_by_theme"] = group_findings(payload)
+    payload_json = json.dumps(enriched, ensure_ascii=False, indent=2)
 
     # Client bestimmen: injiziert > Ollama (falls aktiviert & erreichbar) > offline.
     active_client = client
